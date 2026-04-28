@@ -1,0 +1,55 @@
+version: "3.9"
+
+# ============================================================
+# Docker Compose – AssuRDirect Habitation Service
+# Usage : docker compose up --build
+# ============================================================
+
+services:
+
+  habitation-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: assurdirect-habitation
+    image: assurdirect/habitation-service:latest
+
+    ports:
+      - "8080:8080"       # API REST
+      - "8081:8081"       # Réservé pour un éventuel agent de debug JVM
+
+    environment:
+      # Latence simulée AS400 (ms)
+      # → 300  : comportement normal
+      # → 2500 : déclenche les alertes slow-query (Atelier 3)
+      AS400_LATENCY_MS: ${AS400_LATENCY_MS:-300}
+
+      # Mémoire JVM
+      JAVA_OPTS: "-Xms256m -Xmx512m"
+
+    # Relance automatique si le service crash (utile pour simuler la saturation CPU)
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    # Limitation des ressources pour simuler la saturation (Atelier 2 – DevOps)
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 600M
+        reservations:
+          memory: 256M
+
+    volumes:
+      # Persistance des logs sur la machine hôte
+      - ./logs:/app/logs
+
+    labels:
+      com.assurdirect.environment: "serious-game"
+      com.assurdirect.bug: "race-condition-contrat-id"
