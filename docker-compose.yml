@@ -15,19 +15,12 @@ services:
     image: assurdirect/habitation-service:latest
 
     ports:
-      - "8080:8080"       # API REST
-      - "8081:8081"       # Réservé pour un éventuel agent de debug JVM
+      - "8080:8080"
 
     environment:
-      # Latence simulée AS400 (ms)
-      # → 300  : comportement normal
-      # → 2500 : déclenche les alertes slow-query (Atelier 3)
       AS400_LATENCY_MS: ${AS400_LATENCY_MS:-300}
-
-      # Mémoire JVM
       JAVA_OPTS: "-Xms256m -Xmx512m"
 
-    # Relance automatique si le service crash (utile pour simuler la saturation CPU)
     restart: unless-stopped
 
     healthcheck:
@@ -37,7 +30,6 @@ services:
       retries: 5
       start_period: 30s
 
-    # Limitation des ressources pour simuler la saturation (Atelier 2 – DevOps)
     deploy:
       resources:
         limits:
@@ -47,9 +39,4 @@ services:
           memory: 256M
 
     volumes:
-      # Persistance des logs sur la machine hôte
       - ./logs:/app/logs
-
-    labels:
-      com.assurdirect.environment: "serious-game"
-      com.assurdirect.bug: "race-condition-contrat-id"

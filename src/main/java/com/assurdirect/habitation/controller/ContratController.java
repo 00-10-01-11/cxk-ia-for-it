@@ -25,7 +25,7 @@ import java.util.Map;
  *   GET    /api/contrats                  → Lister tous les contrats
  *   GET    /api/contrats/client/{id}      → Contrats d'un client
  *   PATCH  /api/contrats/{id}/statut      → Mettre à jour le statut
- *   GET    /api/contrats/diagnostic/doublons → Rapport doublons (Atelier 2)
+ *   GET    /api/contrats/diagnostic       → Rapport d'analyse des contrats
  *   POST   /api/contrats/test/charge      → Simuler une charge (Atelier 3 - QA)
  */
 @RestController
@@ -39,7 +39,6 @@ public class ContratController {
 
     // =========================================================
     // POST /api/contrats
-    // Tunnel de souscription habitation
     // =========================================================
     @PostMapping
     public ResponseEntity<ContratResponse> creerContrat(@Valid @RequestBody ContratRequest request) {
@@ -93,17 +92,16 @@ public class ContratController {
     }
 
     // =========================================================
-    // GET /api/contrats/diagnostic/doublons
-    // Rapport de détection des doublons — Atelier 2 (BA)
+    // GET /api/contrats/diagnostic
     // =========================================================
-    @GetMapping("/diagnostic/doublons")
-    public ResponseEntity<Map<String, Object>> diagnosticDoublons() {
-        log.info("[API] GET /api/contrats/diagnostic/doublons");
-        List<Object[]> doublons = contratService.detecterDoublons();
+    @GetMapping("/diagnostic")
+    public ResponseEntity<Map<String, Object>> diagnostic() {
+        log.info("[API] GET /api/contrats/diagnostic");
+        List<Object[]> groupes = contratService.detecterDoublons();
 
         Map<String, Object> rapport = new HashMap<>();
-        rapport.put("nbGroupesDoublons", doublons.size());
-        rapport.put("doublons", doublons.stream().map(row -> {
+        rapport.put("nbGroupes", groupes.size());
+        rapport.put("groupes", groupes.stream().map(row -> {
             Map<String, Object> g = new HashMap<>();
             g.put("clientId", row[0]);
             g.put("typeBien", row[1]);
@@ -117,8 +115,6 @@ public class ContratController {
 
     // =========================================================
     // POST /api/contrats/test/charge
-    // Simulation de charge concurrent pour déclencher le bug
-    // Atelier 3 – Tests & QA / DevOps
     // =========================================================
     @PostMapping("/test/charge")
     public ResponseEntity<Map<String, Object>> simulerCharge(
@@ -139,10 +135,6 @@ public class ContratController {
         template.setValeurBien(150000.0);
         template.setSourceAppel("PORTAIL");
 
-        int succes = 0;
-        int erreurs = 0;
-
-        // Lancement simultané des threads pour déclencher la race condition
         Thread[] threads = new Thread[nbRequetes];
         int[] resultats = new int[nbRequetes];
 
@@ -151,33 +143,24 @@ public class ContratController {
             threads[i] = new Thread(() -> {
                 try {
                     contratService.createHabitationContract(template);
-                    resultats[idx] = 1; // succès
+                    resultats[idx] = 1;
                 } catch (Exception e) {
                     log.error("[TEST CHARGE] Thread {} → ERREUR : {}", idx, e.getMessage());
-                    resultats[idx] = 0; // échec
+                    resultats[idx] = 0;
                 }
             });
         }
 
-        // Démarrage simultané (meilleure approximation de la concurrence)
         for (Thread t : threads) t.start();
         for (Thread t : threads) t.join();
 
-        for (int r : resultats) {
-            if (r == 1) succes++;
-            else erreurs++;
-        }
-
-        List<Object[]> doublons = contratService.detecterDoublons();
+        int succes = 0, erreurs = 0;
+        for (int r : resultats) { if (r == 1) succes++; else erreurs++; }
 
         Map<String, Object> rapport = new HashMap<>();
         rapport.put("nbRequetes", nbRequetes);
         rapport.put("succes", succes);
         rapport.put("erreurs", erreurs);
-        rapport.put("doublonsDetectes", doublons.size());
-        rapport.put("message", erreurs > 0
-                ? "⚠️ Race condition détectée ! " + erreurs + " doublon(s) produit(s)."
-                : "✅ Aucune erreur — augmentez nbRequetes pour déclencher le bug.");
 
         return ResponseEntity.ok(rapport);
     }

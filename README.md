@@ -86,8 +86,6 @@ mvnw.cmd spring-boot:run
 
 ### Simuler la saturation AS400 (Atelier 3 – DevOps)
 
-Passer la latence à 2500ms pour déclencher les alertes de l'intercepteur :
-
 ```bash
 # Linux
 ./start.sh --latence 2500
@@ -107,69 +105,19 @@ L'application démarre sur **http://localhost:8080**
 
 ## Endpoints API
 
-| Méthode | URL                                        | Description                             |
-|---------|--------------------------------------------|-----------------------------------------|
-| POST    | `/api/contrats`                            | Créer un contrat (tunnel souscription)  |
-| GET     | `/api/contrats`                            | Lister tous les contrats                |
-| GET     | `/api/contrats/{id}`                       | Récupérer un contrat                    |
-| GET     | `/api/contrats/client/{clientId}`          | Contrats d'un client                    |
-| PATCH   | `/api/contrats/{id}/statut?statut=VALIDE`  | Mettre à jour le statut                 |
-| GET     | `/api/contrats/diagnostic/doublons`        | Rapport doublons **(Atelier 2 – BA)**   |
-| POST    | `/api/contrats/test/charge?nbRequetes=50`  | Simuler la charge **(Atelier 3 – QA)**  |
+| Méthode | URL                                        | Description                          |
+|---------|--------------------------------------------|--------------------------------------|
+| POST    | `/api/contrats`                            | Créer un contrat                     |
+| GET     | `/api/contrats`                            | Lister tous les contrats             |
+| GET     | `/api/contrats/{id}`                       | Récupérer un contrat                 |
+| GET     | `/api/contrats/client/{clientId}`          | Contrats d'un client                 |
+| PATCH   | `/api/contrats/{id}/statut?statut=VALIDE`  | Mettre à jour le statut              |
+| GET     | `/api/contrats/diagnostic`                 | Rapport d'analyse des contrats       |
+| POST    | `/api/contrats/test/charge?nbRequetes=50`  | Simuler une charge concurrent        |
 
 Outils de debug :
 - **Console H2** : http://localhost:8080/h2-console (JDBC URL : `jdbc:h2:mem:habitation_db`)
 - **Actuator Health** : http://localhost:8080/actuator/health
-
----
-
-## Exemple de requête de création
-
-```bash
-curl -X POST http://localhost:8080/api/contrats \
-  -H "Content-Type: application/json" \
-  -d '{
-    "clientId": "CLI-007",
-    "typeBien": "APPARTEMENT",
-    "primeAnnuelle": 380.0,
-    "valeurBien": 160000.0,
-    "sourceAppel": "PORTAIL"
-  }'
-```
-
----
-
-## Bug intentionnel – Race Condition
-
-**Fichier** : `ContratService.java`, ligne 55  
-**Code bugué** :
-```java
-String contractId = "HAB-" + System.currentTimeMillis();
-```
-
-**Problème** : Sous forte charge (50+ requêtes simultanées), plusieurs threads obtiennent  
-la même valeur en millisecondes → même `contractId` → doublon en base AS400.
-
-**Déclencher le bug** :
-```bash
-curl -X POST "http://localhost:8080/api/contrats/test/charge?nbRequetes=100"
-```
-
-**Correction** (Atelier 3 – Développeur) :
-```java
-String contractId = "HAB-" + UUID.randomUUID().toString();
-```
-
----
-
-## Paramétrage de la latence AS400
-
-Dans `application.properties` :
-```properties
-# Latence simulée AS400 en ms (défaut: 300ms)
-# Passer à 2500 pour déclencher les alertes slow query (Atelier 3)
-as400.simulated-latency-ms=300
-```
 
 ---
 
@@ -182,23 +130,22 @@ habitation-service/
     ├── main/
     │   ├── java/com/assurdirect/habitation/
     │   │   ├── HabitationApplication.java
-    │   │   ├── controller/ContratController.java      ← Endpoints REST
-    │   │   ├── service/ContratService.java            ← ⚠️ BUG ICI
+    │   │   ├── controller/ContratController.java
+    │   │   ├── service/ContratService.java
     │   │   ├── model/
-    │   │   │   ├── Contrat.java                       ← Entité JPA (table AS400)
-    │   │   │   ├── ContratRequest.java                ← DTO requête
-    │   │   │   └── ContratResponse.java               ← DTO réponse
+    │   │   │   ├── Contrat.java
+    │   │   │   ├── ContratRequest.java
+    │   │   │   └── ContratResponse.java
     │   │   ├── repository/
-    │   │   │   ├── ContratRepository.java             ← Spring Data JPA
-    │   │   │   └── AS400Repository.java               ← Adaptateur AS400 (latence simulée)
+    │   │   │   ├── ContratRepository.java
+    │   │   │   └── AS400Repository.java
     │   │   ├── config/
-    │   │   │   └── AS400SlowQueryInterceptor.java     ← Solution Atelier 3 Développeur
+    │   │   │   └── AS400SlowQueryInterceptor.java
     │   │   └── exception/
-    │   │       └── GlobalExceptionHandler.java        ← Gestion erreurs HTTP
+    │   │       └── GlobalExceptionHandler.java
     │   └── resources/
     │       ├── application.properties
-    │       └── data.sql                               ← Données initiales avec doublons
+    │       └── data.sql
     └── test/
         └── java/com/assurdirect/habitation/
-            └── ContratServiceRaceConditionTest.java   ← Test Atelier 3 – QA
 ```

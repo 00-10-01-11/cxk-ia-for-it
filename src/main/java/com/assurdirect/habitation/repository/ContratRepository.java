@@ -22,9 +22,8 @@ public interface ContratRepository extends JpaRepository<Contrat, String> {
     List<Contrat> findByTypeBien(String typeBien);
 
     /**
-     * Requête de détection des doublons :
-     * même clientId + même typeBien + même prime créés dans un intervalle rapproché.
-     * Utilisée pour l'Atelier 2 (Business Analyst / Développeur).
+     * Recherche les contrats identiques (même clientId, typeBien et prime)
+     * créés dans un intervalle de temps donné.
      */
     @Query("""
             SELECT c FROM Contrat c
@@ -41,8 +40,7 @@ public interface ContratRepository extends JpaRepository<Contrat, String> {
             @Param("depuis") LocalDateTime depuis);
 
     /**
-     * Compte tous les contrats créés en doublon (même clientId, même typeBien, même prime).
-     * Utilisée pour le rapport de l'Atelier 2 BA.
+     * Regroupe les contrats par clientId, typeBien et prime.
      */
     @Query("""
             SELECT c.clientId, c.typeBien, c.primeAnnuelle, COUNT(c) as nb

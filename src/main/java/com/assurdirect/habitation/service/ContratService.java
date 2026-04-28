@@ -14,29 +14,6 @@ import java.util.List;
 
 /**
  * Service métier pour la gestion des contrats habitation.
- *
- * ============================================================
- * ⚠️  BUG INTENTIONNEL POUR LE SERIOUS GAME – RACE CONDITION
- * ============================================================
- *
- * Ligne 55 :  String contractId = "HAB-" + System.currentTimeMillis();
- *
- * PROBLÈME :
- *   System.currentTimeMillis() retourne le temps en millisecondes.
- *   Sous forte charge (100+ requêtes simultanées depuis le portail),
- *   plusieurs threads peuvent obtenir la MÊME valeur milliseconde
- *   et donc générer le MÊME contractId → DOUBLON en base AS400.
- *
- * SYMPTÔMES OBSERVÉS :
- *   - Erreurs "DataIntegrityViolationException" dans les logs
- *   - Contrats clients en état ANNULE sans explication
- *   - Métriques AS400 : pics d'erreurs à heure pleine
- *
- * CORRECTION (Atelier 3 - Développeur) :
- *   Remplacer par : UUID.randomUUID().toString()
- *   Ou utiliser une séquence DB2 côté AS400.
- *
- * ============================================================
  */
 @Service
 public class ContratService {
@@ -51,17 +28,11 @@ public class ContratService {
 
     /**
      * Crée un nouveau contrat habitation et le persiste dans l'AS400.
-     *
-     * ⚠️  RACE CONDITION : contractId généré sans synchronisation.
      */
     public Contrat createHabitationContract(ContratRequest request) {
         log.info("[SERVICE] Création contrat | clientId={} | typeBien={} | source={}",
                 request.getClientId(), request.getTypeBien(), request.getSourceAppel());
 
-        // =====================================================
-        // BUG ICI ↓  —  System.currentTimeMillis() non unique
-        // sous concurrence élevée (ex: 100 appels simultanés)
-        // =====================================================
         String contractId = "HAB-" + System.currentTimeMillis();
 
         Contrat contrat = new Contrat();
@@ -73,7 +44,6 @@ public class ContratService {
         contrat.setSourceAppel(request.getSourceAppel());
         contrat.setStatut(Contrat.StatutContrat.EN_COURS);
 
-        // Appel AS400 (bloquant, latence simulée ~300ms)
         Contrat saved = as400Repository.saveToAS400(contrat);
 
         log.info("[SERVICE] Contrat créé | contractId={}", saved.getContractId());
@@ -97,18 +67,11 @@ public class ContratService {
     }
 
     /**
-     * Retourne tous les groupes de doublons détectés en base.
-     * Utilisé par l'endpoint de diagnostic (Atelier 2 - Business Analyst).
+     * Retourne les groupes de contrats identiques détectés en base.
      */
     public List<Object[]> detecterDoublons() {
-        log.info("[SERVICE] Analyse des doublons en base...");
-        List<Object[]> doublons = contratRepository.findGroupesDoublons();
-        if (doublons.isEmpty()) {
-            log.info("[SERVICE] Aucun doublon détecté.");
-        } else {
-            log.warn("[SERVICE] ⚠️  {} groupe(s) de doublons trouvés !", doublons.size());
-        }
-        return doublons;
+        log.info("[SERVICE] Analyse des contrats en base...");
+        return contratRepository.findGroupesDoublons();
     }
 
     /**
@@ -124,7 +87,7 @@ public class ContratService {
     }
 
     /**
-     * Retourne tous les contrats (pour le tableau de bord admin).
+     * Retourne tous les contrats.
      */
     public List<Contrat> getAllContrats() {
         return contratRepository.findAll();

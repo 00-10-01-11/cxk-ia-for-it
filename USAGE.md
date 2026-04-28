@@ -183,22 +183,10 @@ Valeurs possibles : `EN_COURS`, `VALIDE`, `REFUSE`, `ANNULE`
 
 ---
 
-### Rapport de doublons — Atelier 2 (Business Analyst)
+### Rapport d'analyse — Atelier 2 (Business Analyst)
 
 ```bash
-curl http://localhost:8080/api/contrats/diagnostic/doublons
-```
-
-Réponse (exemple avec doublons pré-chargés) :
-```json
-{
-  "nbGroupesDoublons": 3,
-  "doublons": [
-    { "clientId": "CLI-004", "typeBien": "APPARTEMENT", "prime": 410.0, "occurrences": 2 },
-    { "clientId": "CLI-005", "typeBien": "MAISON",      "prime": 615.0, "occurrences": 2 },
-    { "clientId": "CLI-006", "typeBien": "STUDIO",      "prime": 95.0,  "occurrences": 2 }
-  ]
-}
+curl http://localhost:8080/api/contrats/diagnostic
 ```
 
 ---
@@ -208,17 +196,6 @@ Réponse (exemple avec doublons pré-chargés) :
 ```bash
 curl -X POST \
   "http://localhost:8080/api/contrats/test/charge?nbRequetes=100&clientId=CLI-TEST"
-```
-
-Réponse (bug en action) :
-```json
-{
-  "nbRequetes": 100,
-  "succes": 97,
-  "erreurs": 3,
-  "doublonsDetectes": 3,
-  "message": "⚠️ Race condition détectée ! 3 doublon(s) produit(s)."
-}
 ```
 
 ---
@@ -237,18 +214,17 @@ Paramètres de connexion :
 | User Name | `sa` |
 | Password | *(laisser vide)* |
 
-**Requête utile — voir tous les doublons :**
+**Requête utile — voir tous les contrats :**
+```sql
+SELECT * FROM CONTRAT_HAB ORDER BY DATE_CREATION DESC;
+```
+
+**Requête utile — analyser les contrats par client :**
 ```sql
 SELECT CLIENT_ID, TYPE_BIEN, PRIME_ANNUELLE, COUNT(*) AS nb
 FROM CONTRAT_HAB
 GROUP BY CLIENT_ID, TYPE_BIEN, PRIME_ANNUELLE
-HAVING COUNT(*) > 1
 ORDER BY nb DESC;
-```
-
-**Requête utile — voir tous les contrats :**
-```sql
-SELECT * FROM CONTRAT_HAB ORDER BY DATE_CREATION DESC;
 ```
 
 > **Important :** la base est **en mémoire**. Elle se réinitialise à chaque redémarrage du service.
@@ -263,48 +239,45 @@ Le service tourne. Demandez à l'IA de générer les documents de support
 en lui fournissant le contexte du README comme base de connaissances.
 
 **Exemple de prompt (Développeur) :**
-> *"Voici le README de notre micro-service Java. Génère-moi un ticket Jira Epic structuré en Markdown pour signaler le bug de race condition documenté ligne 55 de ContratService.java."*
+> *"Voici le README de notre micro-service Java. Génère-moi un ticket Jira Epic structuré en Markdown pour documenter l'architecture du service de génération d'identifiants de contrats."*
 
 ---
 
 ### Atelier 2 — ANALYSER
 
-**Étape 1 — Constater les doublons en base :**
+**Étape 1 — Observer les données en base :**
 ```bash
-curl http://localhost:8080/api/contrats/diagnostic/doublons
+curl http://localhost:8080/api/contrats/diagnostic
 ```
 
-**Étape 2 — Lire les logs du service** (dans le terminal où il tourne)  
-Cherchez les lignes contenant `DOUBLON DÉTECTÉ` ou `SLOW QUERY ALERT`.
+**Étape 2 — Lire les logs du service** (dans le terminal où il tourne).
 
-**Étape 3 — Coller le code bugué dans l'IA :**  
+**Étape 3 — Soumettre le code à l'IA :**  
 Ouvrez [`ContratService.java`](src/main/java/com/assurdirect/habitation/service/ContratService.java)  
-et soumettez les lignes 40 à 70 à l'IA avec ce prompt :
+et soumettez les lignes 30 à 55 à l'IA avec ce prompt :
 
-> *"Analyse ce code Java. Identifie le risque de race condition étape par étape,  
-> puis liste les biais possibles de ton analyse."*
+> *"Analyse ce code Java étape par étape. Identifie les risques potentiels liés à la génération de l'identifiant de contrat sous forte charge, puis liste les biais possibles de ton analyse."*
 
 ---
 
 ### Atelier 3 — AUGMENTER
 
-**Déclencher le bug de race condition :**
+**Déclencher une charge concurrente :**
 ```bash
-# 100 souscriptions simultanées
 curl -X POST "http://localhost:8080/api/contrats/test/charge?nbRequetes=100"
 ```
 
-**Déclencher les alertes slow-query :**
+**Déclencher les alertes de performance :**
 ```bash
 # Redémarrer avec latence 2500ms (Linux)
 ./start.sh --latence 2500
 
-# Puis appeler n'importe quel endpoint et observer les logs :
+# Observer dans les logs :
 # [INTERCEPTEUR] 🔴 SLOW REQUEST | POST /api/contrats | durée=2347ms > seuil=2000ms
 ```
 
-**Demander à l'IA le correctif :**
-> *"Voici notre ContratService.java. La ligne `String contractId = "HAB-" + System.currentTimeMillis()` provoque des doublons sous charge. Génère le code corrigé de façon sécurisée."*
+**Demander à l'IA d'améliorer le code :**
+> *"Voici notre ContratService.java. Analyse la méthode de génération de l'identifiant de contrat et propose une implémentation plus robuste pour un environnement à forte concurrence."*
 
 ---
 
@@ -338,11 +311,6 @@ netstat -ano | findstr :8080
 Modifiez le port dans [`application.properties`](src/main/resources/application.properties) :
 ```properties
 server.port=9090
-```
-
-Ou via la ligne de commande :
-```bash
-./mvnw spring-boot:run -Dspring-boot.run.arguments="--server.port=9090"
 ```
 
 ---
@@ -384,14 +352,12 @@ chmod +x mvnw
 
 ### La base H2 est vide au démarrage
 
-Vérifiez dans les logs du service la ligne :
-
+Vérifiez dans les logs du service la présence de la ligne :
 ```
 spring.sql.init.mode=always
 ```
 
-Si absente, ajoutez-la dans `application.properties`. La base se peuple  
-automatiquement depuis [`data.sql`](src/main/resources/data.sql) à chaque démarrage.
+La base se peuple automatiquement depuis [`data.sql`](src/main/resources/data.sql) à chaque démarrage.
 
 ---
 

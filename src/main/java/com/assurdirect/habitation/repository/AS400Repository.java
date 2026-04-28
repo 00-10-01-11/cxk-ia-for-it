@@ -29,38 +29,19 @@ public class AS400Repository {
     /**
      * Latence simulée de l'AS400 en millisecondes.
      * Valeur par défaut : 300 ms (représentative d'un AS400 sous charge).
-     * Passer à 2500+ pour déclencher les alertes de l'intercepteur (Atelier 3).
      */
     @Value("${as400.simulated-latency-ms:300}")
     private int simulatedLatencyMs;
 
     /**
      * Sauvegarde un contrat dans l'AS400 (simulé).
-     *
-     * ⚠️  BUG INTENTIONNEL – Race Condition :
-     *     Cette méthode n'est pas synchronisée. Deux threads appelant
-     *     saveToAS400() simultanément avec un contractId généré par
-     *     System.currentTimeMillis() au même instant obtiendront le même
-     *     identifiant → doublon en base / DataIntegrityViolationException avalée.
-     *
-     *     Détection en Atelier 2 : chercher les lignes "DOUBLON DÉTECTÉ" dans les logs.
-     *     Correction en Atelier 3 : remplacer par UUID.randomUUID() ou une séquence DB2.
      */
     public Contrat saveToAS400(Contrat contrat) {
         long debut = System.currentTimeMillis();
         log.info("[AS400] → WRITE BEGIN | contractId={} | clientId={} | typeBien={}",
                 contrat.getContractId(), contrat.getClientId(), contrat.getTypeBien());
 
-        // Simulation de la latence réseau AS400
         simulerLatenceAS400();
-
-        // Vérification naïve des doublons APRÈS la latence → fenêtre de race condition ouverte
-        boolean existeDeja = contratRepository.existsById(contrat.getContractId());
-        if (existeDeja) {
-            log.warn("[AS400] ⚠️  DOUBLON DÉTECTÉ | contractId={} déjà présent en base → écrasement silencieux",
-                    contrat.getContractId());
-            // BUG : on écrase silencieusement au lieu de rejeter
-        }
 
         contrat.setDateCreation(LocalDateTime.now());
         Contrat saved = contratRepository.save(contrat);

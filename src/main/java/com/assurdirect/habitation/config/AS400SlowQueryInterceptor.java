@@ -10,15 +10,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 /**
- * Intercepteur HTTP qui logue toutes les requêtes dépassant un seuil de durée.
- *
- * Objectif Serious Game – Atelier 3 (Développeur) :
- *   Les stagiaires doivent générer un intercepteur Spring Boot pour logger
- *   les transactions lentes vers l'AS400. Cet intercepteur est la SOLUTION
- *   de référence que le formateur peut révéler en fin d'atelier.
- *
- * Il logue également toutes les requêtes avec leur durée pour alimenter
- * les logs analysés lors de l'Atelier 2 (DevOps / Sécu).
+ * Intercepteur HTTP qui logue la durée de chaque requête entrante.
  */
 @Component
 public class AS400SlowQueryInterceptor implements Filter {

@@ -16,33 +16,21 @@ import java.util.stream.Collectors;
 
 /**
  * Gestionnaire global des erreurs HTTP.
- *
- * Note pour le Serious Game :
- *   La DataIntegrityViolationException est l'exception levée par Spring/JPA
- *   lorsque deux threads tentent d'insérer le même contractId (race condition).
- *   Les logs "[ERREUR] DOUBLON AS400" dans les traces correspondent
- *   exactement aux anomalies à analyser lors de l'Atelier 2.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /**
-     * Doublon détecté côté base (race condition sur contractId).
-     */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleDoublon(DataIntegrityViolationException ex) {
-        log.error("[ERREUR] 🔴 DOUBLON AS400 | DataIntegrityViolationException : {}", ex.getMessage());
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.error("[ERREUR] 🔴 DataIntegrityViolationException : {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(erreur("DOUBLON_CONTRAT",
-                        "Un contrat avec cet identifiant existe déjà. Race condition possible sur l'AS400.",
+                .body(erreur("CONFLIT_DONNEES",
+                        "Une erreur d'intégrité des données s'est produite.",
                         HttpStatus.CONFLICT.value()));
     }
 
-    /**
-     * Erreurs de validation des champs de la requête (JSR-380).
-     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
         String details = ex.getBindingResult().getFieldErrors().stream()
@@ -53,9 +41,6 @@ public class GlobalExceptionHandler {
                 .body(erreur("VALIDATION_ERREUR", details, HttpStatus.BAD_REQUEST.value()));
     }
 
-    /**
-     * Ressource introuvable.
-     */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(IllegalArgumentException ex) {
         log.warn("[ERREUR] Ressource introuvable : {}", ex.getMessage());
@@ -63,9 +48,6 @@ public class GlobalExceptionHandler {
                 .body(erreur("RESSOURCE_INTROUVABLE", ex.getMessage(), HttpStatus.NOT_FOUND.value()));
     }
 
-    /**
-     * Erreur inattendue.
-     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
         log.error("[ERREUR] Erreur inattendue : {}", ex.getMessage(), ex);
